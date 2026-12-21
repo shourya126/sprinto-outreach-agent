@@ -4,7 +4,6 @@ import socket
 from urllib.parse import urlparse, urljoin
 from urllib.robotparser import RobotFileParser
 import requests
-from bs4 import BeautifulSoup
 from qualification import assess
 
 MAX_BYTES = 1_000_000
@@ -30,6 +29,10 @@ def public_url(url):
         raise ValueError("Non-public network address rejected")
 
 def fetch_page(url):
+    try:
+        from bs4 import BeautifulSoup
+    except ImportError:
+        raise ValueError("Install requirements.txt before using live research") from None
     origin = urlparse(url).hostname
     for _ in range(3):
         public_url(url)
