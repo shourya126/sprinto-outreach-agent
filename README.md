@@ -1,6 +1,6 @@
-# Sprinto Outreach Agent - Build 2A
+# Sprinto Outreach Agent - Build 2B
 
-Educational prototype based on the Masters' Union cold-outreach workflow. This stage researches companies and creates a source-backed qualification shortlist.
+Educational prototype based on the Masters' Union cold-outreach workflow. This stage researches companies, creates a source-backed qualification shortlist, and identifies an appropriate professional decision-maker.
 
 ## Run locally
 
@@ -14,6 +14,17 @@ streamlit run app.py
 ```
 
 Choose **Offline demo** to see fictional company assessments without internet access, or **Live public websites** to enter company domains.
+
+## Build 2B workflow
+
+1. Research and score companies. Only qualifying companies enter contact discovery.
+2. Select a company and confirm whether it has fewer than 50 employees. Choose the default ladder otherwise: security/compliance leadership, IT/infrastructure leadership, technology/engineering leadership, founder/CEO. For small companies prioritize CTO/engineering leadership then founder/CEO.
+3. In live mode, enter your Hunter API key in the local password field (or set `$env:HUNTER_API_KEY` in PowerShell before launching Streamlit). Do not commit the key. Hunter's official API reference is https://hunter.io/api-documentation/v2.
+4. Click **Find and verify decision-maker**. The application requests up to ten named professional contacts and ranks matching roles, preferentially choosing public-source-backed candidates within the same tier. Then it verifies the highest ranked candidate with a reported source. Requests may consume Hunter credits.
+5. Invalid, accept-all, unknown, blocked, or source-unresolved contacts require manual review. Valid is an API-reported deliverability result, not a guarantee or permission to send.
+6. Review the professional source links and available named mentions, distinct from company-level evidence. Export the structured JSON brief for Build 3. Unknown personal priorities stay unknown.
+
+Offline mode uses fictional decision-makers and simulated verification, including an example where the security leader outranks the CTO despite a lower provider confidence score. No external services are contacted for those fixtures.
 
 ## Build 2A workflow
 
@@ -30,8 +41,11 @@ Choose **Offline demo** to see fictional company assessments without internet ac
 - research.py: bounded evidence map and URL checks
 - qualification.py: deterministic scoring and decisions
 - demo_data.py: fictional offline fixtures
+- contacts.py: decision-maker ladder, contact review gate, personalization brief
+- hunter.py: optional domain search and email verification API adapter
+- demo_contacts.py: fictional contact and verification fixtures
 - sample_companies.csv: sample domain input
 
 ## Limitations
 
-Pattern matching is a transparent heuristic, not a factual verification or LLM extraction. A matched excerpt can refer to a customer or another company, so review its context. Missing evidence is not evidence of absence. Certification status and funding recency require verification. Sites may block requests or render pages with JavaScript; missing data stays unknown. This local learning prototype does not bypass access controls and is not hardened for deployment as an anonymous URL-fetching service. No contact discovery, email, CRM, calendar, or LLM integrations are included. Build 2B will add the decision-maker ladder and verified business contact workflow.
+Pattern and title matching are transparent heuristics, not proof of company fit or buying authority. A matched excerpt can refer to another company. Review current role, certification scope and evidence. Missing evidence is not evidence of absence. Live Hunter integration requires a user-supplied key and quota; offline results are fictional. Provider source URLs are references, not independently validated pages. No contact data is written to GitHub or persisted by the application. The local prototype is not hardened for anonymous URL fetching; no email delivery, CRM, calendar or LLM integrations are included. Build 3 will add drafting, human review and feedback.
