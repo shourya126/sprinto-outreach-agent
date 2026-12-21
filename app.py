@@ -1,12 +1,17 @@
+import os
+import json
 import pandas as pd
 import streamlit as st
 from qualification import assess
 from research import normalize_domain, fetch_site
 from demo_data import demo_sites
+from contacts import rank_candidates, finalize_contact
+from demo_contacts import DEMO_CONTACTS, demo_verify
+from hunter import domain_search, verify_email, HunterError
 
-st.set_page_config(page_title="Sprinto Outreach | Build 2A", layout="wide")
+st.set_page_config(page_title="Sprinto Outreach | Build 2B", layout="wide")
 st.title("Company intelligence")
-st.caption("Sprinto outreach prototype / Build 2A")
+st.caption("Sprinto outreach prototype / Build 2B")
 mode = st.radio("Research mode", ["Offline demo", "Live public websites"], horizontal=True)
 st.caption("Offline mode uses fictional companies. Live mode tries up to five pages per company and checks robots.txt first.")
 if mode == "Live public websites":
@@ -47,6 +52,7 @@ if st.button("Research and score", type="primary"):
     order = {"Qualified": 0, "Review": 1, "Drop": 2}
     st.session_state["results"] = sorted(results, key=lambda x: (order[x["status"]], -x["score"]))
     st.session_state["run_mode"] = mode
+    st.session_state["contact_results"] = {}
 
 if st.session_state.get("results"):
     results = st.session_state["results"]
@@ -82,3 +88,83 @@ if st.session_state.get("results"):
                 for error in r["research"]["errors"]:
                     st.warning(error)
             st.caption("Text patterns are screening evidence, not verified claims; confirm context before proceeding.")
+
+    st.divider()
+    st.header("Decision-maker discovery")
+    eligible = {r["domain"]: r for r in results if r["status"] == "Qualified"}
+    if not eligible:
+        st.info("No qualified companies yet. Resolve company review flags before finding contacts.")
+    else:
+        demo = st.session_state["run_mode"] == "Offline demo"
+        domain = st.selectbox("Qualified company", list(eligible))
+        with st.form("contact_search"):
+            size = st.selectbox("Confirmed company size", ["Unknown / 50 or more", "Fewer than 50 employees"])
+            st.caption("For small companies, prioritize technology leadership and then founder/CEO. Otherwise follow the four-tier decision-maker ladder.")
+            key = ""
+            if not demo:
+                key = st.text_input("Hunter API key (optional if environment variable is set)", type="password")
+                st.caption("One domain search (up to 10 named work contacts), then one verification for the highest-ranked eligible candidate. Hunter may consume credits. No emails are sent.")
+            else:
+                st.caption("Fictional contacts and simulated verification; no API calls.")
+            search = st.form_submit_button("Find and verify decision-maker", type="primary")
+        if search:
+            record = eligible[domain]
+            output = {"candidates": [], "brief": None, "message": ""}
+            try:
+                token = key.strip() or os.getenv("HUNTER_API_KEY", "")
+                rows = DEMO_CONTACTS.get(domain, []) if demo else domain_search(domain, token)
+                candidates = rank_candidates(rows, domain, size == "Fewer than 50 employees")
+                output["candidates"] = candidates
+                if not candidates:
+                    output["message"] = "No named contact matches the decision-maker ladder. Human review required."
+                else:
+                    selected = candidates[0]
+                    if not selected["sources"]:
+                        output["message"] = "No public source reported for the highest-ranked contact. Verify manually before proceeding."
+                        verification = {"status": "unknown"}
+                    else:
+                        try:
+                            verification = demo_verify(selected["email"]) if demo else verify_email(selected["email"], token)
+                        except HunterError as exc:
+                            verification = {"status": "unknown"}
+                            output["message"] = str(exc)
+                    output["brief"] = finalize_contact(selected, verification, record["research"], record["assessment"], demo)
+            except HunterError as exc:
+                output["message"] = str(exc)
+            st.session_state.setdefault("contact_results", {})[domain] = output
+
+        output = st.session_state.get("contact_results", {}).get(domain)
+        if output:
+            if output["message"]:
+                st.warning(output["message"])
+            if output["candidates"]:
+                st.markdown("**Ranked candidates**")
+                st.dataframe(pd.DataFrame([{k: c[k] for k in ("tier", "name", "role", "reason", "confidence", "source_status")} for c in output["candidates"]]), hide_index=True)
+            brief = output["brief"]
+            if brief:
+                st.subheader("Selected contact and research brief")
+                a, b, c = st.columns(3)
+                a.metric("Contact", brief["contact_name"])
+                b.metric("Verification", brief["verification"])
+                c.metric("Status", brief["status"])
+                st.write("**Role:**", brief["job_title"])
+                st.write("**Work email:**", brief["work_email"])
+                st.write("**Selection reason:**", brief["selection_reason"])
+                st.caption(brief["context_note"])
+                st.markdown("**Provider-reported sources**")
+                for source in brief["contact_sources"]:
+                    st.write(source["url"], "Last seen:", source["last_seen"])
+                st.markdown("**Professional mentions in researched company pages**")
+                if brief["professional_mentions"]:
+                    for mention in brief["professional_mentions"]:
+                        st.caption(mention["quote"])
+                        st.write(mention["source"])
+                else:
+                    st.caption("No independent named mention found; confirm role and current employment manually.")
+                st.markdown("**Company context for personalization**")
+                for evidence in brief["company_signals"]:
+                    st.caption(evidence["quote"])
+                    st.write(evidence["source"])
+                st.write("Suggested angle (hypothesis):", brief["suggested_angle"])
+                st.download_button("Download contact research brief (JSON)", json.dumps(brief, indent=2),
+                                   f"{domain}_contact_brief.json", "application/json")
