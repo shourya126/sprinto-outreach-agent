@@ -7,11 +7,12 @@ from research import normalize_domain, fetch_site
 from demo_data import demo_sites
 from contacts import rank_candidates, finalize_contact
 from demo_contacts import DEMO_CONTACTS, demo_verify
+from drafting import render as render_drafting
 from hunter import domain_search, verify_email, HunterError
 
-st.set_page_config(page_title="Sprinto Outreach | Build 2B", layout="wide")
+st.set_page_config(page_title="Sprinto Outreach | Build 3A", layout="wide")
 st.title("Company intelligence")
-st.caption("Sprinto outreach prototype / Build 2B")
+st.caption("Sprinto outreach prototype / Build 3A")
 mode = st.radio("Research mode", ["Offline demo", "Live public websites"], horizontal=True)
 st.caption("Offline mode uses fictional companies. Live mode tries up to five pages per company and checks robots.txt first.")
 if mode == "Live public websites":
@@ -168,3 +169,5 @@ if st.session_state.get("results"):
                 st.write("Suggested angle (hypothesis):", brief["suggested_angle"])
                 st.download_button("Download contact research brief (JSON)", json.dumps(brief, indent=2),
                                    f"{domain}_contact_brief.json", "application/json")
+
+                render_drafting(brief)
